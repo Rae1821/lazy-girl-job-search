@@ -30,6 +30,7 @@ model User {
   Authenticator Authenticator[]
   jobs          Job[]
   resumes       Resume[]
+  jobSearches   JobSearch[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -60,6 +61,17 @@ model Job {
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
     
+}
+
+model JobSearch {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String   @db.ObjectId
+  query     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, query])
 }
 
 model Resume {

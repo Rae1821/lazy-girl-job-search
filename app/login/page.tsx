@@ -1,10 +1,18 @@
+import { signInWithGoogle } from '@/actions/auth';
+import { auth } from '@/auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { redirect } from 'next/navigation';
 import React from 'react';
-import { signIn } from '@/auth';
 import { FcGoogle } from 'react-icons/fc';
 
-const LoginPage = () => {
+const LoginPage = async () => {
+  const session = await auth();
+
+  if (session?.user) {
+    redirect('/dashboard');
+  }
+
   return (
     <section className="bg-muted h-screen">
       <div className="flex h-full items-center justify-center">
@@ -26,13 +34,7 @@ const LoginPage = () => {
                 <Button type="submit" className="mt-2 w-full">
                   Login
                 </Button>
-                {/* <SignIn /> */}
-                <form
-                  action={async () => {
-                    'use server';
-                    await signIn('google');
-                  }}
-                >
+                <form action={signInWithGoogle}>
                   <Button type="submit" className="w-full">
                     <FcGoogle className="mr-2 h-5 w-5" />
                     Signin with Google
@@ -42,7 +44,7 @@ const LoginPage = () => {
             </div>
           </div>
           <div className="text-muted-foreground flex justify-center gap-1 text-sm">
-            <p>Don't have an account?</p>
+            <p>Don&apos;t have an account?</p>
             <a href="#" className="text-primary font-medium hover:underline">
               Sign up
             </a>

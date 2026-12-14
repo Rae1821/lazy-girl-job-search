@@ -1,24 +1,14 @@
 import { auth } from '@/auth';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import React from 'react';
 
 const Home = async () => {
   const session = await auth();
 
   if (session?.user) {
-    return (
-      <div className="bg-muted flex flex-col items-center justify-center min-h-screen">
-        <h1 className="text-3xl font-bold mb-6">
-          Welcome back, {session.user.name}!
-        </h1>
-        <Button asChild>
-          <Link href="/dashboard" className="bg-teal-400">
-            Go to Dashboard
-          </Link>
-        </Button>
-      </div>
-    );
+    redirect('/dashboard');
   }
 
   return (
@@ -30,8 +20,6 @@ const Home = async () => {
       <Button asChild>
         <Link href="/login">Login</Link>
       </Button>
-
-      <div></div>
     </div>
   );
 };

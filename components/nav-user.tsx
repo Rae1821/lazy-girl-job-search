@@ -24,9 +24,6 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar';
-import { signOut } from '@/auth';
-import { Button } from './ui/button';
-import SignOut from './SignOut';
 import { logOut } from '@/actions/auth';
 import Link from 'next/link';
 
@@ -93,16 +90,16 @@ export function NavUser({
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>
-              <IconLogout />
-              {/* <SignOut /> */}
-              <Button
-                onClick={() => logOut()}
-                variant="ghost"
-                className="w-full justify-start"
-              >
-                Logout
-              </Button>
+            <DropdownMenuItem asChild>
+              <form action={logOut} className="w-full">
+                <button
+                  type="submit"
+                  className="flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-sm outline-hidden"
+                >
+                  <IconLogout className="size-4" />
+                  Logout
+                </button>
+              </form>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

@@ -1,6 +1,16 @@
 import { auth } from '@/auth';
+import { NextResponse } from 'next/server';
 
-export default auth;
+export default auth((req) => {
+  const isLoggedIn = !!req.auth;
+  const { pathname } = req.nextUrl;
+
+  if (isLoggedIn && (pathname === '/' || pathname === '/login')) {
+    return NextResponse.redirect(new URL('/dashboard', req.nextUrl));
+  }
+
+  return NextResponse.next();
+});
 
 export const config = {
   matcher: [

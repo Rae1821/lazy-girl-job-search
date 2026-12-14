@@ -1,17 +1,9 @@
-'use server';
-
-import { signOut } from '@/auth';
-import React from 'react';
+import { logOut } from '@/actions/auth';
 import { Button } from './ui/button';
 
 const SignOut = () => {
   return (
-    <form
-      action={async () => {
-        'use server';
-        await signOut();
-      }}
-    >
+    <form action={logOut}>
       <Button type="submit" className="w-full">
         Logout
       </Button>

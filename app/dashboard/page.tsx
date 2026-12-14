@@ -1,6 +1,7 @@
 import { AppSidebar } from '@/components/app-sidebar';
 import { SiteHeader } from '@/components/site-header';
 import AppliedJobsStats from '@/components/AppliedJobsStats';
+import RecentSearches from '@/components/RecentSearches';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 
 import { auth } from '@/auth';
@@ -35,6 +36,7 @@ export default async function Page() {
             <div className="flex flex-col gap-4 py-4 md:gap-6 md:py-6">
               {/* <SectionCards /> */}
               <AppliedJobsStats />
+              <RecentSearches />
               {/* <DataTable data={data} /> */}
               {/* <JobTable /> */}
             </div>

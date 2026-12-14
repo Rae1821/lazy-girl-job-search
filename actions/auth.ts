@@ -1,24 +1,23 @@
 'use server';
 
-import {
-  GoogleGenAI,
-  createUserContent,
-  createPartFromUri,
-  Modality,
-} from '@google/genai';
-import { auth, signOut } from '@/auth';
+import { GoogleGenAI } from '@google/genai';
+import { auth, signIn, signOut } from '@/auth';
 import db from '@/db';
 import { Job } from '@/app/job-search/columns';
-import { redirect } from 'next/dist/server/api-utils';
-import { revalidatePath } from 'next/cache';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const GEMINI_MODEL = 'gemini-3.1-flash-lite';
 
 // Fetch jobs from JSearch API
 export async function fetchJobs({ searchItem }: { searchItem: string }) {
+  const query = searchItem.trim();
+  if (query) {
+    await saveJobSearch(query);
+  }
+
   const headers = {
     'x-rapidapi-key': 'e8e61d9638mshf2c592bf697514fp18b971jsn02e0d86ad08e',
     'x-rapidapi-host': 'jsearch.p.rapidapi.com',
@@ -26,7 +25,7 @@ export async function fetchJobs({ searchItem }: { searchItem: string }) {
 
   try {
     const response = await fetch(
-      `https://jsearch.p.rapidapi.com/search?query=${searchItem}&page=1&num_pages=5&country=us&date_posted=today`,
+      `https://jsearch.p.rapidapi.com/search?query=${encodeURIComponent(query)}&page=1&num_pages=5&country=us&date_posted=today`,
       {
         headers,
       }
@@ -47,18 +46,89 @@ interface UserInput {
   isStructuredData?: boolean;
 }
 
+interface AnalysisResult {
+  score: number;
+  strengths: { title: string; description: string }[] | null;
+  weaknesses: { title: string; description: string }[] | null;
+  recommendations: { title: string; description: string }[] | null;
+}
+
+function parseGeminiResponse(
+  responseText: string | undefined
+): AnalysisResult | null {
+  if (!responseText) return null;
+
+  try {
+    const jsonMatch = responseText.match(/```json\s*([\s\S]*?)\s*```/);
+    if (jsonMatch && jsonMatch[1]) {
+      return JSON.parse(jsonMatch[1]);
+    }
+    return JSON.parse(responseText);
+  } catch (error) {
+    console.error('Error parsing Gemini response:', error);
+  }
+  return null;
+}
+
 // Signout
 export const logOut = async () => {
-  try {
-    const signout = await signOut();
-    console.log(signout);
-    revalidatePath('/login'); // Redirect to login page after sign out
-    return { success: true };
-  } catch (error) {
-    console.error('Error signing out:', error);
-    return { success: false, error: 'Failed to sign out' };
-  }
+  await signOut({ redirectTo: '/login' });
 };
+
+export const signInWithGoogle = async () => {
+  await signIn('google', { redirectTo: '/dashboard' });
+};
+
+async function saveJobSearch(query: string) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) return;
+
+    const normalizedQuery = query.trim();
+    if (!normalizedQuery) return;
+
+    await db.jobSearch.upsert({
+      where: {
+        userId_query: {
+          userId: session.user.id,
+          query: normalizedQuery,
+        },
+      },
+      update: {
+        updatedAt: new Date(),
+      },
+      create: {
+        userId: session.user.id,
+        query: normalizedQuery,
+      },
+    });
+  } catch (error) {
+    console.error('Error saving job search:', error);
+  }
+}
+
+export async function getRecentSearches(limit = 5) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) {
+      return [];
+    }
+
+    return db.jobSearch.findMany({
+      where: { userId: session.user.id },
+      orderBy: { updatedAt: 'desc' },
+      take: limit,
+      select: {
+        id: true,
+        query: true,
+        updatedAt: true,
+      },
+    });
+  } catch (error) {
+    console.error('Error fetching recent searches:', error);
+    return [];
+  }
+}
 
 // Update User
 interface AddUploadedResumeInput {
@@ -111,11 +181,6 @@ export const addUploadedResume = async (input: AddUploadedResumeInput) => {
     return { success: false, error: 'Failed to add uploaded resume' };
   }
 };
-
-interface UploadedFile {
-  uri?: string;
-  mimeType: string;
-}
 
 const downloadFile = async (url: string): Promise<string> => {
   const response = await fetch(url);
@@ -252,7 +317,7 @@ export const geminiResumeUpload = async (fileId: string) => {
 
     console.log('Calling Gemini API...');
     const response = await ai.models.generateContent({
-      model: 'gemini-1.5-flash',
+      model: GEMINI_MODEL,
       contents: contents,
     });
 
@@ -291,7 +356,16 @@ export const geminiResumeUpload = async (fileId: string) => {
 //   }
 // };
 
-export const generateComparison = async (userInput: UserInput) => {
+export const generateComparison = async (
+  userInput: UserInput
+): Promise<
+  | { success: true; analysis: AnalysisResult }
+  | { success: false; error: string }
+> => {
+  if (!GEMINI_API_KEY) {
+    return { success: false, error: 'Gemini API key not configured' };
+  }
+
   const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
 
   const basePrompt = `You are an application tracking system (ATS) that evaluates resumes against job descriptions.
@@ -379,42 +453,36 @@ export const generateComparison = async (userInput: UserInput) => {
         ]
       }`;
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-3.1-flash-lite',
-    contents: prompt,
-  });
-
-  const analysisText = response.text;
-  const analysisResult = parseGeminiResponse(analysisText);
-  return {
-    success: true,
-    analysis: analysisResult,
-  };
-};
-
-interface AnalysisResult {
-  score: number;
-  strengths: { title: string; description: string }[] | null;
-  weaknesses: { title: string; description: string }[] | null;
-  recommendations: { title: string; description: string }[] | null;
-}
-
-function parseGeminiResponse(
-  responseText: string | undefined
-): AnalysisResult | null {
-  if (!responseText) return null;
-
   try {
-    const jsonMatch = responseText.match(/```json\s*([\s\S]*?)\s*```/);
-    if (jsonMatch && jsonMatch[1]) {
-      return JSON.parse(jsonMatch[1]);
+    const response = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: prompt,
+    });
+
+    const analysisText = response.text;
+    const analysisResult = parseGeminiResponse(analysisText);
+
+    if (!analysisResult) {
+      return {
+        success: false,
+        error: 'Failed to parse analysis from Gemini response',
+      };
     }
-    return JSON.parse(responseText);
+
+    return {
+      success: true,
+      analysis: analysisResult,
+    };
   } catch (error) {
-    console.error('Error parsing Gemini response:', error);
+    console.error('Error generating comparison:', error);
+    return {
+      success: false,
+      error:
+        'Failed to analyze resume: ' +
+        (error instanceof Error ? error.message : 'Unknown error'),
+    };
   }
-  return null;
-}
+};
 
 // Find User
 export const getUserByEmail = async (email: string) => {
@@ -436,12 +504,6 @@ export async function addToFavorites(jobData: Job) {
     if (!session?.user?.id) {
       throw new Error('User not authenticated');
     }
-
-    // Create a unique identifier for the job
-    const jobId =
-      `${jobData.employer_name}-${jobData.job_title}-${jobData.job_location}`
-        .replace(/\s+/g, '-')
-        .toLowerCase();
 
     // Check if job already exists
     const existingJob = await db.job.findFirst({

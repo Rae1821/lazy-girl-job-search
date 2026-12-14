@@ -1,12 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  GoogleGenAI,
-  createUserContent,
-  createPartFromUri,
-  Modality,
-} from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const GEMINI_MODEL = 'gemini-3.1-flash-lite';
 
 interface UserInput {
   resume: string;
@@ -51,7 +47,7 @@ export async function POST(request: NextRequest) {
     - Recommendations: [Suggestions for improvement]`;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-1.5-flash',
+      model: GEMINI_MODEL,
       contents: prompt,
     });
 

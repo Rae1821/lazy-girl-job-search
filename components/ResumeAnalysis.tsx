@@ -5,20 +5,11 @@ import { Label } from './ui/label';
 import { Textarea } from './ui/textarea';
 import { Button } from './ui/button';
 import { geminiResumeUpload, generateComparison } from '@/actions/auth';
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { Badge } from './ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CheckCircle, AlertCircle, Lightbulb, FileText } from 'lucide-react';
 import ResumeSelector from './ResumeSelector';
-import { extractTextFromPDF, createResumeTextPrompt } from '@/lib/pdfUtils';
+import { extractTextFromPDF } from '@/lib/pdfUtils';
 import { Skeleton } from './ui/skeleton';
 
 interface AnalysisResult {
@@ -62,6 +53,10 @@ const ResumeAnalysis = () => {
     useState<boolean>(false);
   const [isProcessingResume, setIsProcessingResume] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
+  const [comparisonError, setComparisonError] = useState<string | null>(null);
+  const [resumeProcessingError, setResumeProcessingError] = useState<
+    string | null
+  >(null);
 
   const handleResumeSelected = async (
     resumeId: string,
@@ -72,6 +67,7 @@ const ResumeAnalysis = () => {
     setSelectedResumeUrl(resumeUrl);
     setSelectedResumeName(resumeName || 'Selected Resume');
     setIsProcessingResume(true);
+    setResumeProcessingError(null);
 
     try {
       console.log('Processing resume with Gemini using ID:', resumeId);
@@ -99,18 +95,21 @@ const ResumeAnalysis = () => {
         }
       } else if (resumeInfo && 'error' in resumeInfo) {
         console.error('Gemini returned error:', resumeInfo.error);
-        setResume(resumeInfo.error);
+        setResumeProcessingError(resumeInfo.error);
+        setResume('');
         setParsedResume(null);
         setResumeTextExtracted(false);
       } else {
         console.error('Unexpected response format from Gemini:', resumeInfo);
-        setResume('Unexpected response format');
+        setResumeProcessingError('Unexpected response format from Gemini');
         setParsedResume(null);
         setResumeTextExtracted(false);
       }
     } catch (error) {
       console.error('Error processing resume:', error);
-      setResume('Error processing resume: ' + (error as Error).message);
+      setResumeProcessingError(
+        'Error processing resume: ' + (error as Error).message
+      );
       setParsedResume(null);
       setResumeTextExtracted(false);
     } finally {
@@ -175,28 +174,26 @@ const ResumeAnalysis = () => {
     };
 
     setLoading(true);
+    setComparisonError(null);
     try {
       const result = await generateComparison(userInput);
       console.log(result);
 
       // Transform result to AnalysisResult if successful
       if (result.success && result.analysis) {
-        // Assuming result.analysis is a JSON string or object matching AnalysisResult
-        let analysisObj: AnalysisResult;
-        if (typeof result.analysis === 'string') {
-          analysisObj = JSON.parse(result.analysis);
-        } else {
-          analysisObj = result.analysis;
-        }
-        setComparisonResult(analysisObj);
+        setComparisonResult(result.analysis);
         console.log('Comparison completed successfully!');
       } else {
         setComparisonResult(null);
-        console.log('Comparison failed or returned no analysis.');
+        setComparisonError(
+          ('error' in result && result.error) ||
+            'Comparison failed or returned no analysis.'
+        );
       }
     } catch (error) {
       console.error('Error comparing resume:', error);
-      console.log(
+      setComparisonResult(null);
+      setComparisonError(
         'An error occurred while processing your request. Please try again.'
       );
     } finally {
@@ -271,6 +268,11 @@ const ResumeAnalysis = () => {
                                 </div>
                               </details>
                             </div>
+                          ) : resumeProcessingError ? (
+                            <div className="flex items-center gap-2 text-red-500">
+                              <AlertCircle className="w-4 h-4" />
+                              {resumeProcessingError}
+                            </div>
                           ) : resumeTextExtracted ? (
                             <div className="flex items-center gap-2 text-yellow-500">
                               <AlertCircle className="w-4 h-4" />
@@ -315,6 +317,7 @@ const ResumeAnalysis = () => {
                   disabled={
                     loading ||
                     isProcessingResume ||
+                    !!resumeProcessingError ||
                     !selectedResumeUrl ||
                     !jobDescription.trim()
                   }
@@ -341,6 +344,9 @@ const ResumeAnalysis = () => {
                   <p className="text-sm mt-2">
                     ✓ Using AI-processed resume data for enhanced analysis
                   </p>
+                )}
+                {comparisonError && (
+                  <p className="text-sm text-red-500 mt-2">{comparisonError}</p>
                 )}
               </div>
             </form>
@@ -424,7 +430,7 @@ const ResumeAnalysis = () => {
                       <CardHeader>
                         <CardTitle className="text-xl text-teal-600 dark:text-teal-400 flex items-center gap-2">
                           <CheckCircle className="w-5 h-5" />
-                          What You're Doing Right
+                          What You&apos;re Doing Right
                         </CardTitle>
                       </CardHeader>
                       <CardContent>
