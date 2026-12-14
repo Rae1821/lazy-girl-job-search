@@ -24,3 +24,6 @@ export const config = {
     '/((?!api/auth|_next/static|_next/image|favicon.ico).*)',
   ],
 };
+
+// Run on Node.js so Prisma (imported via auth) isn't bundled for the Edge runtime.
+export const runtime = 'nodejs';
